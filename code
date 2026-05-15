@@ -1,0 +1,463 @@
+# ==============================================================================
+# Maternal Mortality Risk Modeling with Demographic and Health Survey (DHS) Data
+# ==============================================================================
+# Author: Joshua Joan
+# Project: Maternal-Mortality-Risk-Modeling-with-Demographic-and-Health-Survey-Data
+#
+# Description:
+# This project uses a synthetic DHS-style dataset to model maternal mortality
+# risk using demographic, socioeconomic, reproductive, healthcare, and
+# clinical indicators.
+#
+# Workflow:
+# 1. Data Loading
+# 2. Data Quality Assessment
+# 3. Exploratory Data Analysis (EDA)
+# 4. Feature Engineering
+# 5. Data Preprocessing
+# 6. Class Imbalance Handling (SMOTE)
+# 7. Machine Learning Modeling
+# 8. Model Evaluation
+# 9. Feature Importance Analysis
+# 10. Export Results
+# ==============================================================================
+
+# ==========================
+# IMPORT LIBRARIES
+# ==========================
+import warnings
+warnings.filterwarnings("ignore")
+
+import pandas as pd
+import numpy as np
+import matplotlib.pyplot as plt
+import seaborn as sns
+
+from sklearn.model_selection import train_test_split
+from sklearn.preprocessing import LabelEncoder
+from sklearn.metrics import (
+    classification_report,
+    confusion_matrix,
+    roc_auc_score,
+    roc_curve,
+    accuracy_score,
+    precision_score,
+    recall_score,
+    f1_score
+)
+
+from sklearn.linear_model import LogisticRegression
+from sklearn.ensemble import RandomForestClassifier, GradientBoostingClassifier
+
+from imblearn.over_sampling import SMOTE
+
+# ==========================
+# SET VISUAL STYLE
+# ==========================
+plt.style.use("ggplot")
+sns.set(font_scale=1.1)
+
+# ==========================
+# LOAD DATASET
+# ==========================
+print("=" * 80)
+print("LOADING DATASET")
+print("=" * 80)
+
+file_path = "maternal_mortality_dhs_synthetic_dataset.csv"
+
+df = pd.read_csv(file_path)
+
+print("\nDataset Loaded Successfully")
+print(f"Dataset Shape: {df.shape}")
+
+# ==========================
+# DATA QUALITY CHECKS
+# ==========================
+print("\n" + "=" * 80)
+print("DATA QUALITY CHECK")
+print("=" * 80)
+
+print("\nMissing Values:")
+print(df.isnull().sum())
+
+print("\nDuplicate Rows:", df.duplicated().sum())
+
+print("\nDataset Info:")
+print(df.info())
+
+print("\nDescriptive Statistics")
+print(df.describe())
+
+# ==========================
+# TARGET DISTRIBUTION
+# ==========================
+print("\n" + "=" * 80)
+print("TARGET VARIABLE DISTRIBUTION")
+print("=" * 80)
+
+risk_counts = df["maternal_mortality_risk"].value_counts()
+
+print(risk_counts)
+
+plt.figure(figsize=(7, 5))
+sns.countplot(x="maternal_mortality_risk", data=df)
+plt.title("Maternal Mortality Risk Distribution")
+plt.xlabel("Maternal Mortality Risk")
+plt.ylabel("Count")
+plt.show()
+
+# ==========================
+# EXPLORATORY DATA ANALYSIS
+# ==========================
+print("\n" + "=" * 80)
+print("EXPLORATORY DATA ANALYSIS")
+print("=" * 80)
+
+# Age Distribution
+plt.figure(figsize=(8, 5))
+sns.histplot(df["age"], bins=20, kde=True)
+plt.title("Distribution of Maternal Age")
+plt.xlabel("Age")
+plt.show()
+
+# ANC Visits vs Risk
+plt.figure(figsize=(8, 5))
+sns.boxplot(
+    x="maternal_mortality_risk",
+    y="antenatal_care_visits",
+    data=df
+)
+plt.title("ANC Visits vs Maternal Mortality Risk")
+plt.show()
+
+# Education Level
+plt.figure(figsize=(10, 5))
+sns.countplot(
+    data=df,
+    x="education_level",
+    hue="maternal_mortality_risk"
+)
+plt.xticks(rotation=15)
+plt.title("Education Level by Mortality Risk")
+plt.show()
+
+# Wealth Index
+plt.figure(figsize=(10, 5))
+sns.countplot(
+    data=df,
+    x="wealth_index",
+    hue="maternal_mortality_risk"
+)
+plt.xticks(rotation=15)
+plt.title("Wealth Index vs Mortality Risk")
+plt.show()
+
+# Regional Risk
+regional_risk = (
+    df.groupby("region")["maternal_mortality_risk"]
+    .mean()
+    .sort_values()
+)
+
+plt.figure(figsize=(10, 5))
+regional_risk.plot(kind="bar")
+plt.title("Regional Maternal Mortality Risk")
+plt.ylabel("Average Risk")
+plt.xticks(rotation=45)
+plt.show()
+
+# Correlation Heatmap
+numeric_df = df.select_dtypes(include=np.number)
+
+plt.figure(figsize=(14, 10))
+sns.heatmap(
+    numeric_df.corr(),
+    annot=True,
+    fmt=".2f",
+    cmap="coolwarm"
+)
+plt.title("Correlation Heatmap")
+plt.show()
+
+# ==========================
+# DATA PREPROCESSING
+# ==========================
+print("\n" + "=" * 80)
+print("DATA PREPROCESSING")
+print("=" * 80)
+
+df_model = df.copy()
+
+# Drop unique identifier
+df_model.drop(columns=["woman_id"], inplace=True)
+
+# Encode categorical variables
+categorical_columns = df_model.select_dtypes(
+    include="object"
+).columns
+
+label_encoders = {}
+
+for col in categorical_columns:
+    le = LabelEncoder()
+    df_model[col] = le.fit_transform(df_model[col])
+    label_encoders[col] = le
+
+print("\nCategorical Variables Encoded")
+
+# ==========================
+# FEATURE/TARGET SPLIT
+# ==========================
+X = df_model.drop("maternal_mortality_risk", axis=1)
+y = df_model["maternal_mortality_risk"]
+
+print("\nFeature Matrix Shape:", X.shape)
+print("Target Shape:", y.shape)
+
+# ==========================
+# TRAIN TEST SPLIT
+# ==========================
+X_train, X_test, y_train, y_test = train_test_split(
+    X,
+    y,
+    test_size=0.20,
+    random_state=42,
+    stratify=y
+)
+
+print("\nTraining Samples:", X_train.shape[0])
+print("Testing Samples:", X_test.shape[0])
+
+# ==========================
+# HANDLE CLASS IMBALANCE
+# ==========================
+print("\nApplying SMOTE...")
+
+smote = SMOTE(random_state=42)
+
+X_train_smote, y_train_smote = smote.fit_resample(
+    X_train,
+    y_train
+)
+
+print("Before SMOTE:")
+print(y_train.value_counts())
+
+print("\nAfter SMOTE:")
+print(pd.Series(y_train_smote).value_counts())
+
+# ==========================
+# MODEL TRAINING
+# ==========================
+print("\n" + "=" * 80)
+print("MODEL TRAINING")
+print("=" * 80)
+
+models = {
+    "Logistic Regression": LogisticRegression(max_iter=1000),
+    "Random Forest": RandomForestClassifier(
+        n_estimators=200,
+        random_state=42
+    ),
+    "Gradient Boosting": GradientBoostingClassifier(
+        random_state=42
+    )
+}
+
+results = []
+
+for name, model in models.items():
+    print(f"\nTraining {name}...")
+
+    model.fit(X_train_smote, y_train_smote)
+
+    y_pred = model.predict(X_test)
+
+    y_prob = model.predict_proba(X_test)[:, 1]
+
+    accuracy = accuracy_score(y_test, y_pred)
+    precision = precision_score(y_test, y_pred)
+    recall = recall_score(y_test, y_pred)
+    f1 = f1_score(y_test, y_pred)
+    roc_auc = roc_auc_score(y_test, y_prob)
+
+    results.append([
+        name,
+        accuracy,
+        precision,
+        recall,
+        f1,
+        roc_auc
+    ])
+
+    print(f"\n{name} Results")
+    print("-" * 50)
+
+    print(classification_report(y_test, y_pred))
+
+    # Confusion Matrix
+    cm = confusion_matrix(y_test, y_pred)
+
+    plt.figure(figsize=(6, 5))
+    sns.heatmap(
+        cm,
+        annot=True,
+        fmt="d",
+        cmap="Blues"
+    )
+    plt.title(f"{name} Confusion Matrix")
+    plt.xlabel("Predicted")
+    plt.ylabel("Actual")
+    plt.show()
+
+    # ROC Curve
+    fpr, tpr, _ = roc_curve(y_test, y_prob)
+
+    plt.figure(figsize=(7, 5))
+    plt.plot(fpr, tpr, label=f"AUC = {roc_auc:.3f}")
+    plt.plot([0, 1], [0, 1], linestyle="--")
+    plt.xlabel("False Positive Rate")
+    plt.ylabel("True Positive Rate")
+    plt.title(f"{name} ROC Curve")
+    plt.legend()
+    plt.show()
+
+# ==========================
+# MODEL COMPARISON
+# ==========================
+results_df = pd.DataFrame(
+    results,
+    columns=[
+        "Model",
+        "Accuracy",
+        "Precision",
+        "Recall",
+        "F1 Score",
+        "ROC-AUC"
+    ]
+)
+
+print("\n" + "=" * 80)
+print("MODEL PERFORMANCE COMPARISON")
+print("=" * 80)
+
+print(results_df.sort_values(
+    by="ROC-AUC",
+    ascending=False
+))
+
+# ==========================
+# BEST MODEL
+# ==========================
+best_model_name = results_df.sort_values(
+    by="ROC-AUC",
+    ascending=False
+).iloc[0]["Model"]
+
+best_model = models[best_model_name]
+
+print(f"\nBest Model: {best_model_name}")
+
+# ==========================
+# FEATURE IMPORTANCE
+# ==========================
+print("\n" + "=" * 80)
+print("FEATURE IMPORTANCE")
+print("=" * 80)
+
+if hasattr(best_model, "feature_importances_"):
+
+    feature_importance = pd.DataFrame({
+        "Feature": X.columns,
+        "Importance": best_model.feature_importances_
+    })
+
+    feature_importance = feature_importance.sort_values(
+        by="Importance",
+        ascending=False
+    )
+
+    print(feature_importance.head(15))
+
+    plt.figure(figsize=(10, 8))
+
+    sns.barplot(
+        data=feature_importance.head(15),
+        x="Importance",
+        y="Feature"
+    )
+
+    plt.title(
+        f"Top 15 Important Features ({best_model_name})"
+    )
+
+    plt.show()
+
+# ==========================
+# PREDICTIONS EXPORT
+# ==========================
+print("\n" + "=" * 80)
+print("EXPORTING RESULTS")
+print("=" * 80)
+
+best_model.fit(X_train_smote, y_train_smote)
+
+predictions = best_model.predict(X_test)
+prediction_prob = best_model.predict_proba(X_test)[:, 1]
+
+results_export = X_test.copy()
+
+results_export["actual_risk"] = y_test.values
+results_export["predicted_risk"] = predictions
+results_export["risk_probability"] = prediction_prob
+
+results_export.to_csv(
+    "maternal_mortality_predictions.csv",
+    index=False
+)
+
+print(
+    "\nPredictions exported successfully as: "
+    "'maternal_mortality_predictions.csv'"
+)
+
+# ==========================
+# PUBLIC HEALTH INSIGHTS
+# ==========================
+print("\n" + "=" * 80)
+print("PUBLIC HEALTH INSIGHTS")
+print("=" * 80)
+
+high_risk_rate = (
+    df["maternal_mortality_risk"].mean() * 100
+)
+
+print(
+    f"\nOverall High-Risk Rate: "
+    f"{high_risk_rate:.2f}%"
+)
+
+print("\nKey Public Health Interpretation:")
+print("""
+1. Maternal risk is influenced by multiple socioeconomic,
+   reproductive, and healthcare-related factors.
+
+2. Limited antenatal care visits may significantly
+   increase maternal mortality risk.
+
+3. Clinical conditions such as anemia, hypertension,
+   and hemorrhage history are important predictors.
+
+4. Healthcare accessibility barriers may elevate
+   maternal vulnerability.
+
+5. Education and wealth disparities influence
+   maternal outcomes.
+
+6. Predictive modeling can support early risk screening
+   and targeted maternal health interventions.
+""")
+
+print("\nPROJECT COMPLETED SUCCESSFULLY")
+print("=" * 80)
