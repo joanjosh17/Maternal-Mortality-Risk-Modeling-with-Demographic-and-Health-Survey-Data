@@ -196,7 +196,7 @@ Maternal-Mortality-Risk-Modeling-with-Demographic-and-Health-Survey-Data/
 
 Clone the repository:
 
-git clone https://github.com/yourusername/Maternal-Mortality-Risk-Modeling-with-Demographic-and-Health-Survey-Data.git
+git clone https://github.com/joanjosh17/Maternal-Mortality-Risk-Modeling-with-Demographic-and-Health-Survey-Data.git
 
 Navigate into the project folder:
 
